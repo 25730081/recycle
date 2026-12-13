@@ -16,6 +16,7 @@
     camera:   document.getElementById('screen-camera'),
     result:   document.getElementById('screen-result'),
     complete: document.getElementById('screen-complete'),
+    manual:   document.getElementById('screen-manual'),
   };
 
   /**
@@ -122,33 +123,78 @@
     }
   });
 
+  /** 숫자 패드 버튼과 키보드가 함께 쓰는 입력 처리 (key: '0'~'9' / 'del' / 'confirm') */
+  function pressSeatKey(key) {
+    if (key === 'del') {
+      seatData[activeField] = seatData[activeField].slice(0, -1);
+      updateSeatDisplay();
+    } else if (key === 'confirm') {
+      handleSeatConfirm();
+    } else {
+      if (seatData[activeField].length < 3) {
+        seatData[activeField] += key;
+        updateSeatDisplay();
+
+        // 자동으로 다음 필드로 이동
+        var idx = fieldOrder.indexOf(activeField);
+        if (seatData[activeField].length >= 3 && idx < fieldOrder.length - 1) {
+          focusField(fieldOrder[idx + 1]);
+        }
+      }
+    }
+  }
+
   // 숫자 패드 클릭
   var keypad = document.querySelector('.keypad');
   if (keypad) {
     keypad.addEventListener('click', function (e) {
       var btn = e.target.closest('.key-btn');
       if (!btn) return;
-      var key = btn.dataset.key;
-
-      if (key === 'del') {
-        seatData[activeField] = seatData[activeField].slice(0, -1);
-        updateSeatDisplay();
-      } else if (key === 'confirm') {
-        handleSeatConfirm();
-      } else {
-        if (seatData[activeField].length < 3) {
-          seatData[activeField] += key;
-          updateSeatDisplay();
-
-          // 자동으로 다음 필드로 이동
-          var idx = fieldOrder.indexOf(activeField);
-          if (seatData[activeField].length >= 3 && idx < fieldOrder.length - 1) {
-            focusField(fieldOrder[idx + 1]);
-          }
-        }
-      }
+      pressSeatKey(btn.dataset.key);
     });
   }
+
+  // 키보드 입력 (좌석번호 입력 화면에서만)
+  // 숫자키·숫자패드 = 입력, Tab = 다음 칸 (Shift+Tab = 이전 칸), Backspace/Delete = 지움, Enter = 확인
+  document.addEventListener('keydown', function (e) {
+    var seatScreen = document.getElementById('screen-seat');
+    if (!seatScreen || !seatScreen.classList.contains('active')) return;
+    if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
+
+    // 숫자패드는 Num Lock이 꺼져 있어도 숫자로 입력
+    var digit = /^[0-9]$/.test(e.key) ? e.key
+      : (/^Numpad[0-9]$/.test(e.code) ? e.code.slice(-1) : null);
+
+    if (digit) {
+      e.preventDefault();
+      pressSeatKey(digit);
+    } else if (e.key === 'Backspace' || e.key === 'Delete') {
+      e.preventDefault();
+      pressSeatKey('del');
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      pressSeatKey('confirm');
+    } else if (e.key === 'Tab') {
+      // 브라우저 기본 Tab 이동 대신 구역 → 열 → 번호 칸으로 이동 (마지막 칸에서는 처음 칸으로)
+      e.preventDefault();
+      var idx = fieldOrder.indexOf(activeField);
+      var next = e.shiftKey
+        ? (idx - 1 + fieldOrder.length) % fieldOrder.length
+        : (idx + 1) % fieldOrder.length;
+      focusField(fieldOrder[next]);
+    } else {
+      return;
+    }
+
+    // 눌린 키에 맞는 화면 숫자 패드 버튼을 잠깐 눌린 것처럼 표시
+    var keyName = digit
+      || (e.key === 'Enter' ? 'confirm' : (e.key === 'Backspace' || e.key === 'Delete') ? 'del' : null);
+    var keyBtn = keyName && document.querySelector('.key-btn[data-key="' + keyName + '"]');
+    if (keyBtn) {
+      keyBtn.style.transform = 'scale(0.94)';
+      setTimeout(function () { keyBtn.style.transform = ''; }, 120);
+    }
+  });
 
   function handleSeatConfirm() {
     var zone = seatData.zone.trim();
@@ -279,10 +325,91 @@
     scheduleRecognition();
   }
 
-  /** 촬영 화면 진입 후 잠시 뒤 자동으로 인식 시작 */
+  /* ------------------------------
+     AI 인식 흐름
+     - 촬영 시간은 매번 6초
+     - 최대 2번 촬영: 1번째에 인식되면 바로 분리배출 안내 화면
+     - 인식이 안 되면 "인식이 완료되지 않아 다시 인식할게요" 안내와 함께 자동으로 재촬영
+     - 2번 모두 불분명하면 쓰레기 종류를 직접 고르는 화면(screen-manual)으로 이동
+  ------------------------------ */
+  var CAPTURE_MS = 6000;     // 촬영 시간 (6초)
+  var MAX_ATTEMPTS = 2;      // 총 촬영 기회 (첫 촬영 + 재촬영 1번)
+  var attemptNo = 0;         // 현재 몇 번째 촬영인지
+  var recognitionRun = 0;    // 다시 시작하면 이전 흐름의 늦은 응답은 무시
+  // 이번 쓰레기의 서버 기록 번호 (인식 시점엔 '대기', 분리배출 완료 버튼을 누르면 1개로 적립)
+  var pendingLogId = null;
+  var pendingLogPromise = null;
+
+  /** 인식 상태 문구창(기존 '인식 중' / '인식 완료' 위치)의 문구와 점 색 변경 */
+  function setCamBadge(text, dotColor) {
+    var badge = document.getElementById('cam-ai-badge');
+    if (!badge) return;
+    var textNode = badge.lastChild;
+    if (textNode && textNode.nodeType === Node.TEXT_NODE) {
+      textNode.textContent = ' ' + text;
+    }
+    var dot = badge.querySelector('.cam-ai-dot');
+    if (dot) dot.style.background = dotColor || '';
+  }
+
+  function setScanline(running) {
+    var scanline = document.getElementById('cam-scanline');
+    if (!scanline) return;
+    scanline.style.animationPlayState = running ? '' : 'paused';
+    scanline.style.opacity = running ? '' : '0';
+  }
+
+  /** 촬영 화면 진입 시 1번째 촬영부터 자동으로 시작 */
   function scheduleRecognition() {
-    if (camTimer) clearTimeout(camTimer);
-    camTimer = setTimeout(startRecognition, 2500);
+    if (camTimer) { clearTimeout(camTimer); camTimer = null; }
+    recognitionRun++;
+    attemptNo = 0;
+    pendingLogId = null;
+    pendingLogPromise = null;
+    startAttempt(recognitionRun);
+  }
+
+  /** n번째 촬영 시작: 6초 동안 촬영한 뒤 AI 분석 */
+  function startAttempt(run) {
+    attemptNo++;
+    setCamStatus(1);
+    setScanline(true);
+
+    if (attemptNo === 1) {
+      setCamBadge('AI가 쓰레기를 인식하고 있어요…');
+    } else {
+      setCamBadge('인식이 완료되지 않아 다시 인식할게요', '#f59e0b');
+    }
+
+    camTimer = setTimeout(function () {
+      camTimer = null;
+      startRecognition(run);
+    }, CAPTURE_MS);
+  }
+
+  /** 현재 카메라 화면을 JPEG 데이터로 캡처 (카메라가 준비되지 않았으면 null) */
+  function captureFrame() {
+    var video = document.getElementById('cam-video');
+    if (!video || !video.videoWidth || !video.videoHeight) return null;
+    // 긴 변을 최대 1280px로 줄여 전송 (업로드·AI 분석이 빨라지고 서버 업로드 용량 제한에 걸리지 않음)
+    var scale = Math.min(1, 1280 / Math.max(video.videoWidth, video.videoHeight));
+    var canvas = document.createElement('canvas');
+    canvas.width = Math.round(video.videoWidth * scale);
+    canvas.height = Math.round(video.videoHeight * scale);
+    canvas.getContext('2d').drawImage(video, 0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL('image/jpeg', 0.85);
+  }
+
+  function getSelectedTeamId() {
+    try { return localStorage.getItem('selectedTeam') || ''; } catch (e) { return ''; }
+  }
+
+  function getUserInfo() {
+    return {
+      teamName: selectedTeam && selectedTeam.name ? selectedTeam.name : '미선택',
+      teamId: getSelectedTeamId(),
+      zoneText: seatText || '미입력'
+    };
   }
 
   /**
@@ -313,43 +440,152 @@
     }
   }
 
-  /** AI 인식 진행 → 완료 후 결과 화면으로 자동 이동 */
-  function startRecognition() {
-    // 단계 1 → 재질 판별 중
+  /** 6초 촬영이 끝나면 사진을 서버로 보내 AI 분석 */
+  async function startRecognition(run) {
     setCamStatus(2);
+    var recognized = false;
 
-    camTimer = setTimeout(function () {
-      // 단계 2 → 안내 준비
+    try {
+      var image = captureFrame();
+      if (!image) {
+        throw new Error('카메라 화면이 준비되지 않았습니다. 카메라 권한과 연결 상태를 확인해 주세요.');
+      }
+
+      setCamBadge('AI가 사진을 분석하고 있어요…', attemptNo > 1 ? '#f59e0b' : '');
+
+      var info = getUserInfo();
+      // 서버·AI 응답이 20초 넘게 없으면 이번 촬영은 실패로 보고 다음 단계로 넘어감
+      var controller = new AbortController();
+      var abortTimer = setTimeout(function () { controller.abort(); }, 20000);
+      var response = await fetch('/api/analyze', {
+        signal: controller.signal,
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          image: image,
+          attempt: attemptNo,
+          teamName: info.teamName,
+          teamId: info.teamId,
+          zoneText: info.zoneText
+        })
+      });
+
+      var result = await response.json();
+      clearTimeout(abortTimer);
+      if (!response.ok) {
+        throw new Error(result.error || 'AI 사진 인식에 실패했습니다.');
+      }
+
+      // 서버가 불분명하다고 판단하면(recognized: false) 이번 촬영은 실패로 처리
+      if (result.recognized !== false) {
+        recognized = true;
+        pendingLogId = result.logId || null;
+        pendingLogPromise = Promise.resolve(pendingLogId);
+        recognizedType = normalizeRecognizedType(result.category || result.item_name || result.material);
+      }
+    } catch (error) {
+      console.error('그린매치 사진 인식 오류 (' + attemptNo + '번째 촬영):', error);
+    }
+
+    // 그사이 홈 이동·다시 인식하기 등으로 새 흐름이 시작됐으면 무시
+    if (run !== recognitionRun) return;
+
+    if (recognized) {
       setCamStatus(3);
-
-      // AI 배지 텍스트 변경
-      var badge = document.getElementById('cam-ai-badge');
-      if (badge) {
-        var dot = badge.querySelector('.cam-ai-dot');
-        var textNode = badge.lastChild;
-        if (textNode && textNode.nodeType === Node.TEXT_NODE) {
-          textNode.textContent = ' 인식 완료!';
-        }
-        if (dot) dot.style.background = '#43a047';
-      }
-
-      // 스캔 라인 정지
-      var scanline = document.getElementById('cam-scanline');
-      if (scanline) {
-        scanline.style.animationPlayState = 'paused';
-        scanline.style.opacity = '0';
-      }
-
-      // 인식 완료 후 자동으로 결과 화면으로 이동 (인식된 쓰레기 종류의 안내 표시)
+      setCamBadge('인식 완료!', '#43a047');
+      setScanline(false);
       camTimer = setTimeout(function () {
         camTimer = null;
-        var wasteType = getRecognizedType();
         showScreen('result');
-        initResult(wasteType);
+        initResult(recognizedType);
       }, 800);
+      return;
+    }
 
-    }, 1600);
+    if (attemptNo < MAX_ATTEMPTS) {
+      // 2번째 촬영: 안내 문구와 함께 바로 재인식
+      startAttempt(run);
+      return;
+    }
+
+    // 2번 모두 불분명 → 쓰레기 종류 직접 선택 화면
+    setScanline(false);
+    showScreen('manual');
+    initManual();
   }
+
+  /* ==============================
+     수동 분류 선택 화면 (screen-manual)
+     AI 인식이 2번 모두 불분명할 때 쓰레기 종류를 직접 고름
+  ============================== */
+  var screenManual = document.getElementById('screen-manual');
+
+  /** 화면 진입 효과 */
+  function initManual() {
+    var bins = document.querySelectorAll('#screen-manual .manual-bin');
+    Array.prototype.forEach.call(bins, function (b) { b.classList.remove('picked'); });
+
+    var panel = document.querySelector('#screen-manual .manual-panel');
+    if (!panel) return;
+    panel.style.opacity = '0';
+    panel.style.transform = 'translateY(24px)';
+    panel.style.transition = 'opacity 0.5s ease, transform 0.5s ease';
+    setTimeout(function () {
+      panel.style.opacity = '1';
+      panel.style.transform = 'translateY(0)';
+    }, 80);
+  }
+
+  /** 직접 고른 결과도 관리자 대시보드에 1건으로 기록 */
+  function saveManualSelection(type) {
+    var info = getUserInfo();
+    pendingLogId = null;
+    pendingLogPromise = fetch('/api/manual-select', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        category: type,
+        teamName: info.teamName,
+        teamId: info.teamId,
+        zoneText: info.zoneText
+      })
+    }).then(function (res) { return res.json(); })
+      .then(function (data) { pendingLogId = data && data.logId ? data.logId : null; return pendingLogId; })
+      .catch(function (error) {
+        console.error('직접 선택 기록 저장 오류:', error);
+        return null;
+      });
+  }
+
+  /** '분리배출 완료'를 눌렀을 때만 1개로 적립 (같은 쓰레기는 한 번만) */
+  function creditDisposal() {
+    var promise = pendingLogPromise;
+    pendingLogPromise = null;
+    pendingLogId = null;
+    if (!promise) return;
+    promise.then(function (logId) {
+      if (!logId) return;
+      return fetch('/api/recognition-logs/' + logId + '/complete', { method: 'POST' });
+    }).catch(function (error) {
+      console.error('분리배출 적립 오류:', error);
+    });
+  }
+
+  // 종류 버튼 → 해당 종류의 분리배출 안내 화면으로
+  var manualBins = document.querySelectorAll('#screen-manual .manual-bin');
+  Array.prototype.forEach.call(manualBins, function (btn) {
+    btn.addEventListener('click', function () {
+      if (!screenManual || !screenManual.classList.contains('active')) return;
+      var type = normalizeRecognizedType(btn.dataset.type);
+      btn.classList.add('picked');
+      recognizedType = type;
+      saveManualSelection(type);
+      setTimeout(function () {
+        showScreen('result');
+        initResult(type);
+      }, 200);
+    });
+  });
 
   /* ==============================
      분리배출 안내 (결과) 화면
@@ -554,13 +790,19 @@
 
   var GUIDE_TYPES = ['general', 'paper', 'can', 'plastic'];
 
-  /**
-   * AI 인식 결과(쓰레기 종류)를 돌려줌.
-   * TODO: 인식 시스템이 만들어지면 실제 인식 결과('general'|'paper'|'can'|'plastic')를 반환하도록 교체
-   * 지금은 인식 시스템이 없으므로 랜덤으로 선택
-   */
-  function getRecognizedType() {
-    return GUIDE_TYPES[Math.floor(Math.random() * GUIDE_TYPES.length)];
+  // 실제 AI가 반환한 분류 결과를 저장 (초기값은 일반 쓰레기)
+  var recognizedType = 'general';
+
+  // AI의 품목명/재질 표현을 그린매치의 네 가지 안내 종류로 통일
+  function normalizeRecognizedType(value) {
+    var text = String(value || '').toLowerCase();
+
+    if (text.indexOf('paper') !== -1 || text.indexOf('종이') !== -1) return 'paper';
+    if (text.indexOf('can') !== -1 || text.indexOf('캔') !== -1 || text.indexOf('알루미늄') !== -1 || text.indexOf('철') !== -1) return 'can';
+    if (text.indexOf('plastic') !== -1 || text.indexOf('플라스틱') !== -1 || text.indexOf('pet') !== -1 || text.indexOf('페트') !== -1) return 'plastic';
+
+    // 분류가 불분명하거나 기타인 경우 일반 쓰레기 안내로 연결
+    return 'general';
   }
 
   /** 안내 화면 내용을 쓰레기 종류에 맞게 바꿈 */
@@ -635,6 +877,7 @@
   var resultDoneBtn = document.getElementById('result-done-btn');
   if (resultDoneBtn) {
     resultDoneBtn.addEventListener('click', function () {
+      creditDisposal();
       resultDoneBtn.style.transform = 'scale(0.96)';
       setTimeout(function () {
         resultDoneBtn.style.transform = '';
@@ -649,6 +892,8 @@
    */
   function resetCamera() {
     if (camTimer) { clearTimeout(camTimer); camTimer = null; }
+    recognitionRun++;
+    attemptNo = 0;
     setCamStatus(1);
 
     var badge = document.getElementById('cam-ai-badge');
