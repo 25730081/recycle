@@ -3,6 +3,17 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <script>
+    /* 휴대폰: 키오스크 화면(가로)을 그대로 축소해서 보여줌 */
+    (function () {
+      var small = Math.min(screen.width, screen.height) < 600;
+      var touch = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+      if (small && touch) {
+        document.documentElement.classList.add('is-phone');
+        document.querySelector('meta[name="viewport"]').setAttribute('content', 'width=1600, user-scalable=no');
+      }
+    })();
+  </script>
   <meta name="description" content="그린 매치 - 분리배출로 만드는 더 깨끗한 야구장!" />
   <title>그린 매치 | Green Match</title>
   <link rel="stylesheet" href="css/style.css" />
@@ -283,6 +294,79 @@
 
 
   <!-- ============================== -->
+  <!--  화면 4-1 : 수동 분류 선택     -->
+  <!--  (AI 인식 3번 모두 불분명할 때) -->
+  <!-- ============================== -->
+  <div id="screen-manual" class="screen">
+
+    <!-- 배경 (좌석번호 입력 화면과 동일) -->
+    <div class="seat-bg"></div>
+
+    <div class="manual-wrapper">
+
+      <!-- 헤더 -->
+      <header class="seat-header">
+        <div class="header-logo">
+          <img src="images/greenmatch_logo.png" alt="그린매치 로고" class="logo-icon" />
+        </div>
+
+        <button class="nav-home-btn" type="button" aria-label="홈으로 가기">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#1c8f4a" d="M12 2.7 2.6 11a1 1 0 0 0 .7 1.7H5V20a1.5 1.5 0 0 0 1.5 1.5H9.5V15h5v6.5h3A1.5 1.5 0 0 0 19 20v-7.3h1.7a1 1 0 0 0 .7-1.7Z"/></svg>
+        </button>
+      </header>
+
+      <!-- 본문 -->
+      <main class="manual-content">
+        <section class="manual-panel" aria-label="쓰레기 종류 직접 선택">
+
+          <h1 class="manual-title">쓰레기 종류를 직접 선택해 주세요</h1>
+
+          <div class="manual-bins">
+
+            <!-- 일반 -->
+            <button class="manual-bin mb-general" data-type="general" type="button" aria-label="일반 쓰레기 선택">
+              <span class="manual-lid"><span class="manual-slot"></span></span>
+              <span class="manual-body">
+                <svg viewBox="0 0 48 48" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 12 H42"/><path d="M18 12 V8 Q18 6 20 6 H28 Q30 6 30 8 V12"/><path d="M10 12 L13 40 Q13.3 42 15.5 42 H32.5 Q34.7 42 35 40 L38 12"/><path d="M19 20 V34 M29 20 V34"/></g></svg>
+                <span class="manual-label">일반</span>
+              </span>
+            </button>
+
+            <!-- 플라스틱 -->
+            <button class="manual-bin mb-plastic" data-type="plastic" type="button" aria-label="플라스틱 선택">
+              <span class="manual-lid"><span class="manual-slot"></span></span>
+              <span class="manual-body">
+                <svg viewBox="0 0 48 48" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 4 H28 V10 H20 Z"/><path d="M20 10 Q20 14 14 18 Q10 21 10 26 V39 Q10 44 15 44 H33 Q38 44 38 39 V26 Q38 21 34 18 Q28 14 28 10"/><path d="M10 26 H38 M10 35 H38"/></g></svg>
+                <span class="manual-label">플라스틱</span>
+              </span>
+            </button>
+
+            <!-- 캔 -->
+            <button class="manual-bin mb-can" data-type="can" type="button" aria-label="캔 선택">
+              <span class="manual-lid"><span class="manual-slot"></span></span>
+              <span class="manual-body">
+                <svg viewBox="0 0 48 48" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 9 Q11 5 15 5 H33 Q37 5 37 9 V39 Q37 43 33 43 H15 Q11 43 11 39 Z"/><path d="M11 15 H37 M11 33 H37"/><path d="M17 24 H31"/></g></svg>
+                <span class="manual-label">캔</span>
+              </span>
+            </button>
+
+            <!-- 종이 -->
+            <button class="manual-bin mb-paper" data-type="paper" type="button" aria-label="종이 선택">
+              <span class="manual-lid"><span class="manual-slot"></span></span>
+              <span class="manual-body">
+                <svg viewBox="0 0 48 48" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4 H29 L40 15 V40 Q40 44 36 44 H12 Q8 44 8 40 V8 Q8 4 12 4 Z"/><path d="M29 4 V15 H40"/><path d="M16 26 H32 M16 34 H28"/></g></svg>
+                <span class="manual-label">종이</span>
+              </span>
+            </button>
+
+          </div>
+        </section>
+      </main>
+    </div>
+  </div><!-- /#screen-manual -->
+
+
+  <!-- ============================== -->
   <!--  화면 5 : 분리배출 안내        -->
   <!-- ============================== -->
   <div id="screen-result" class="screen">
@@ -490,5 +574,11 @@
   </div><!-- /#screen-complete -->
 
   <script src="js/app.js"></script>
+  <!-- 휴대폰 세로일 때: 가로로 돌려 달라는 안내 -->
+  <div id="rotate-notice">
+    <div class="rotate-icon">📱↻</div>
+    <div class="rotate-text">휴대폰을 <b>가로</b>로 돌려 주세요</div>
+  </div>
+
 </body>
 </html>
