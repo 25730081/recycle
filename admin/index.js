@@ -1255,7 +1255,7 @@ function logToRecord(log) {
 async function loadRecordsForDate(dateStr, { silent = false } = {}) {
   const seq = ++recordsRequestSeq;
   try {
-    const response = await fetch(`/api/recognition-logs?date=${encodeURIComponent(dateStr)}&limit=500`, { cache: 'no-store' });
+    const response = await fetch(`/admin/api/recognition-logs?date=${encodeURIComponent(dateStr)}&limit=500`, { cache: 'no-store' });
     if (!response.ok) throw new Error('인식 기록 조회 실패');
     const logs = await response.json();
     // 그사이 다른 날짜를 선택했다면 늦게 도착한 응답은 무시
@@ -1763,7 +1763,7 @@ async function getDayTeamData(dateStr) {
   const awayId = game.awayId || 'lotte';
 
   if (game.live) {
-    const response = await fetch(`/api/recognition-logs?date=${encodeURIComponent(dateStr)}&limit=500`, { cache: 'no-store' });
+    const response = await fetch(`/admin/api/recognition-logs?date=${encodeURIComponent(dateStr)}&limit=500`, { cache: 'no-store' });
     if (!response.ok) throw new Error('기록 조회 실패');
     const logs = await response.json();
     const records = (Array.isArray(logs) ? logs : []).map(logToRecord);
@@ -1780,7 +1780,7 @@ async function getDayTeamData(dateStr) {
     Object.values(result).forEach(agg => { agg.users = agg.seats.size; delete agg.seats; });
 
     // 당첨 횟수: 이벤트 관리에서 그날 추첨한 결과
-    const drawRes = await fetch(`/api/draws?date=${encodeURIComponent(dateStr)}`, { cache: 'no-store' });
+    const drawRes = await fetch(`/admin/api/draws?date=${encodeURIComponent(dateStr)}`, { cache: 'no-store' });
     const draws = drawRes.ok ? await drawRes.json() : [];
     (Array.isArray(draws) ? draws : []).forEach(d => {
       const key = d.team_id;
@@ -2214,6 +2214,8 @@ function getUserTeamLogo(teamName) {
  * 사용자 화면에서 분리배출하면 5초 안에 두 페이지 모두 갱신된다.
  */
 let USER_ROWS = [];
+// 이벤트 관리 실시간 참여자 목록: 분리배출 1번 = 1줄 (같은 좌석이 또 버리면 줄이 하나 더 생기고, 그 줄의 횟수는 2회)
+let EVENT_ROWS = [];
 let userRowsSignature = '';
 const USER_PAGE_SIZE = 10;
 const WASTE_LABELS = { plastic: '플라스틱', can: '캔', paper: '종이', general: '일반쓰레기' };
@@ -2241,18 +2243,34 @@ function buildParticipantRows(records) {
     .map(row => ({ ...row, types: WASTE_ORDER.filter(t => row.types.has(t)) }));
 }
 
+function buildEventRows(records) {
+  const seen = new Map();
+  return records
+    .map((r, i) => ({ r, i }))
+    .sort((a, b) => (a.r.ts || 0) - (b.r.ts || 0) || a.i - b.i)
+    .map(({ r, i }) => {
+      const key = participantKey(r, i);
+      const nth = (seen.get(key) || 0) + 1;
+      seen.set(key, nth);
+      return { seat: r.zone, team: r.teamName, count: nth, ts: r.ts || 0 };
+    })
+    .reverse(); // 가장 최근 분리배출이 맨 위
+}
+
 async function loadTodayParticipants() {
   try {
-    const response = await fetch(`/api/recognition-logs?date=${encodeURIComponent(getTodayStr())}&limit=500`, { cache: 'no-store' });
+    const response = await fetch(`/admin/api/recognition-logs?date=${encodeURIComponent(getTodayStr())}&limit=500`, { cache: 'no-store' });
     if (!response.ok) throw new Error('참여자 기록 조회 실패');
     const logs = await response.json();
-    const rows = buildParticipantRows(Array.isArray(logs) ? logs.map(logToRecord) : []);
+    const records = Array.isArray(logs) ? logs.map(logToRecord) : [];
+    const rows = buildParticipantRows(records);
     const signature = JSON.stringify(rows.map(r => [r.seat, r.team, r.count, r.types]));
     if (signature === userRowsSignature) return;
     // 추첨 중에는 목록 순서가 바뀌지 않도록 다음 갱신으로 미룸
     if (typeof isDrawing !== 'undefined' && isDrawing) return;
     userRowsSignature = signature;
     USER_ROWS = rows;
+    EVENT_ROWS = buildEventRows(records);
     participantViewRenderers.forEach(fn => fn());
   } catch (error) {
     console.error('실시간 참여자 목록 불러오기 오류:', error);
@@ -2287,23 +2305,35 @@ function exportUsersToExcel() {
  */
 const PERIOD_DATA_START = new Date(2025, 2, 1); // 집계 시작일 (2025.03.01)
 
-function periodDayStats(date) {
-  const n = Math.floor(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 86400000);
-  const frac = v => v - Math.floor(v);
-  const r1 = frac(Math.sin(n * 12.9898) * 43758.5453);
-  const r2 = frac(Math.sin(n * 78.233) * 12345.6789);
-  const users = 280 + Math.floor(r1 * 240);
-  return { users, recycles: Math.round(users * (1.7 + r2 * 0.8)) };
+// 실제 분리배출 기록(서버 DB, 분리배출 완료만)으로 기간 합계를 계산
+let PERIOD_RECORDS = [];   // [{ day: 'YYYY-MM-DD', key: '팀|좌석' }]
+let refreshPeriodStats = null;
+
+async function loadPeriodRecords() {
+  try {
+    const response = await fetch('/admin/api/recognition-logs?limit=500', { cache: 'no-store' });
+    if (!response.ok) throw new Error('기간 통계 기록 조회 실패');
+    const logs = await response.json();
+    PERIOD_RECORDS = (Array.isArray(logs) ? logs : []).map((log, i) => {
+      const rec = logToRecord(log);
+      return { day: String(log.created_at).slice(0, 10), key: participantKey(rec, `p${i}`) };
+    });
+    if (refreshPeriodStats) refreshPeriodStats();
+  } catch (error) {
+    console.error('기간 통계 불러오기 오류:', error);
+  }
 }
 
 function periodSum(start, end) {
-  let users = 0, recycles = 0;
-  for (let d = new Date(start); d <= end; d = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1)) {
-    const s = periodDayStats(d);
-    users += s.users;
-    recycles += s.recycles;
-  }
-  return { users, recycles };
+  const p = n => String(n).padStart(2, '0');
+  const ds = d => `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+  const s = ds(start), e = ds(end);
+  const people = new Set();
+  let recycles = 0;
+  PERIOD_RECORDS.forEach(r => {
+    if (r.day >= s && r.day <= e) { people.add(r.key); recycles += 1; }
+  });
+  return { users: people.size, recycles };
 }
 
 function setupUsersPeriodStats() {
@@ -2400,6 +2430,7 @@ function setupUsersPeriodStats() {
 
     presetBtns.forEach(b => b.classList.toggle('active', b.dataset.preset === activePreset));
   }
+  refreshPeriodStats = updateStats;
 
   function renderCal() {
     monthText.textContent = `${viewYear}년 ${viewMonth + 1}월`;
@@ -2471,7 +2502,7 @@ function setupUsersPeriodStats() {
 }
 
 /**
- * 최신 당첨자 추첨 결과 - 실시간 참여자 목록(USER_ROWS)에서 추첨
+ * 최신 당첨자 추첨 결과 - 이벤트 실시간 참여자 목록(EVENT_ROWS)에서 추첨
  * 분리수거 횟수가 많을수록 당첨 확률이 높다 (횟수 = 응모권 수)
  */
 let latestWinner = null;
@@ -2492,7 +2523,7 @@ const RECENT_WINNERS_PREVIEW = 3;
 let todayDrawCount = 0;
 async function loadTodayDrawCount() {
   try {
-    const res = await fetch(`/api/draws?date=${encodeURIComponent(getTodayStr())}`, { cache: 'no-store' });
+    const res = await fetch(`/admin/api/draws?date=${encodeURIComponent(getTodayStr())}`, { cache: 'no-store' });
     if (!res.ok) throw new Error('추첨 결과 조회 실패');
     const draws = await res.json();
     todayDrawCount = Array.isArray(draws) ? draws.length : 0;
@@ -2508,7 +2539,7 @@ async function saveDrawResult(winner) {
   renderEventKpis();
   try {
     const teamId = Object.keys(TEAM_META).find(id => TEAM_META[id].name === winner.team) || '';
-    const res = await fetch('/api/draws', {
+    const res = await fetch('/admin/api/draws', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ teamName: winner.team, teamId, zoneText: winner.seat })
@@ -2597,26 +2628,21 @@ function winnerCapSvg(team) {
 
 // 이벤트 관리 페이지의 실시간 참여자 목록 (사용자 관리와 같은 데이터, 카드 + 전체화면 팝업 공용)
 function renderEventLiveList() {
-  const html = USER_ROWS.length === 0
-    ? '<tr><td colspan="4" style="padding: 28px; color: #94a3b8; font-size: 14px; text-align: center;">아직 오늘 분리배출한 참여자가 없습니다.</td></tr>'
-    : USER_ROWS.map((u, i) => {
-      const tickets = Math.max(1, u.count || 1);
-      const chance = (tickets / getTotalTickets()) * 100;
-      return `
+  const html = EVENT_ROWS.length === 0
+    ? '<tr><td colspan="3" style="padding: 28px; color: #94a3b8; font-size: 14px; text-align: center;">아직 오늘 분리배출한 참여자가 없습니다.</td></tr>'
+    : EVENT_ROWS.map((u, i) => `
     <tr data-index="${i}">
       <td>${escapeHtml(u.seat)}</td>
       <td><div class="team-inline-cell">${getUserTeamLogo(u.team)}<span class="team-name-text">${escapeHtml(u.team)}</span></div></td>
       <td class="font-bold">${u.count}회</td>
-      <td><span class="event-chance">${chance >= 10 ? chance.toFixed(0) : chance.toFixed(1)}%</span> <span class="event-ticket">응모 ${tickets}장</span></td>
-    </tr>`;
-    }).join('');
+    </tr>`).join('');
   ['eventLiveRows', 'eventFullRows'].forEach(id => {
     const tbody = document.getElementById(id);
     if (tbody) tbody.innerHTML = html;
   });
   ['eventLiveTotal', 'eventFullTotal'].forEach(id => {
     const el = document.getElementById(id);
-    if (el) el.textContent = USER_ROWS.length.toLocaleString();
+    if (el) el.textContent = EVENT_ROWS.length.toLocaleString();
   });
 }
 
@@ -2641,7 +2667,7 @@ function markEventRow(index, cls) {
 
 // 당첨자 정보를 카드/목록에 반영
 function applyWinner(index, isNewDraw) {
-  const winner = USER_ROWS[index];
+  const winner = EVENT_ROWS[index];
   latestWinner = winner;
 
   const now = new Date();
@@ -2672,36 +2698,79 @@ function applyWinner(index, isNewDraw) {
   markEventRow(index, 'is-winner');
 }
 
-// 응모권 추첨: 분리수거 횟수만큼 응모권이 들어감 (2번 넣은 좌석은 2장 → 당첨 확률 2배)
-function getTotalTickets() {
-  return USER_ROWS.reduce((sum, u) => sum + Math.max(1, u.count || 1), 0);
+// 추첨: 목록의 한 줄 = 응모권 1장 (2번 버린 좌석은 줄이 2개라 당첨 확률 2배)
+// teamName이 있으면 그 팀 참여자 줄 중에서만 추첨
+function getDrawCandidates(teamName) {
+  const list = [];
+  EVENT_ROWS.forEach((r, i) => { if (!teamName || r.team === teamName) list.push(i); });
+  return list;
 }
-function pickWeightedIndex() {
-  let ticket = Math.floor(Math.random() * getTotalTickets());
-  for (let i = 0; i < USER_ROWS.length; i++) {
-    ticket -= Math.max(1, USER_ROWS[i].count || 1);
-    if (ticket < 0) return i;
-  }
-  return USER_ROWS.length - 1;
+function pickWeightedIndex(teamName) {
+  const c = getDrawCandidates(teamName);
+  return c.length ? c[Math.floor(Math.random() * c.length)] : -1;
+}
+
+// 팀별 추첨 버튼 (오늘 경기 두 팀 + 전체) — 카드와 크게 보기 화면 모두
+const DRAW_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>';
+// 버튼 팀 = 키오스크 팀(한화·롯데) + 오늘 참여자 목록에 있는 다른 팀
+let drawButtonsKey = '';
+function getDrawTeamIds() {
+  const ids = ['hanwha', 'lotte'];
+  EVENT_ROWS.forEach(r => {
+    const id = Object.keys(TEAM_META).find(k => TEAM_META[k].name === r.team);
+    if (id && !ids.includes(id)) ids.push(id);
+  });
+  return ids;
+}
+function renderDrawButtons() {
+  const teams = getDrawTeamIds();
+  const key = teams.join(',');
+  if (key === drawButtonsKey || isDrawing) return;
+  drawButtonsKey = key;
+  const html = teams.map(id => {
+    const m = TEAM_META[id];
+    const short = m.name.split(' ')[0];
+    return `<button type="button" class="btn-draw-winner btn-draw-team" data-team="${escapeHtml(m.name)}" style="--team-color:${m.color}">${DRAW_ICON}<span>${escapeHtml(short)} 추첨</span></button>`;
+  }).join('') + `<button type="button" class="btn-draw-winner btn-draw-all" data-team="">${DRAW_ICON}<span>전체 추첨</span></button>`;
+  document.querySelectorAll('.draw-team-group').forEach(g => {
+    g.innerHTML = html;
+    g.querySelectorAll('button').forEach(b => b.addEventListener('click', () => drawRandomWinner(b.dataset.team || '', b)));
+  });
+}
+
+function flashDrawButton(btn, text) {
+  if (!btn) return;
+  const span = btn.querySelector('span');
+  if (!span) return;
+  const orig = span.textContent;
+  span.textContent = text;
+  btn.classList.add('is-empty');
+  setTimeout(() => { span.textContent = orig; btn.classList.remove('is-empty'); }, 1600);
 }
 
 // 랜덤으로 한 명 추첨 (룰렛처럼 훑은 뒤 확정)
-function drawRandomWinner() {
-  if (!USER_ROWS.length) {
+function drawRandomWinner(teamName, srcBtn) {
+  if (!EVENT_ROWS.length) {
     alertNoParticipants();
     return;
   }
   if (isDrawing) return;
+  const candidates = getDrawCandidates(teamName);
+  if (!candidates.length) {
+    // 같은 팀 버튼 모두에 '참여자 없음' 잠깐 표시
+    document.querySelectorAll(`.btn-draw-winner[data-team="${teamName}"]`).forEach(b => flashDrawButton(b, '참여자 없음'));
+    return;
+  }
   isDrawing = true;
-  const btns = ['btnDrawWinner', 'btnDrawWinnerFull']
-    .map(id => document.getElementById(id)).filter(Boolean);
-  btns.forEach(b => { b.disabled = true; b.classList.add('is-drawing'); });
+  const btns = [...document.querySelectorAll('.draw-team-group .btn-draw-winner')];
+  btns.forEach(b => { b.disabled = true; });
+  document.querySelectorAll(`.btn-draw-winner[data-team="${teamName}"]`).forEach(b => b.classList.add('is-drawing'));
 
-  const finalIndex = pickWeightedIndex();
+  const finalIndex = pickWeightedIndex(teamName);
   const started = Date.now();
   const timer = setInterval(() => {
     if (Date.now() - started < 1400) {
-      markEventRow(Math.floor(Math.random() * USER_ROWS.length), 'is-rolling');
+      markEventRow(candidates[Math.floor(Math.random() * candidates.length)], 'is-rolling');
       return;
     }
     clearInterval(timer);
@@ -2709,7 +2778,7 @@ function drawRandomWinner() {
     openWinnerModal();
     isDrawing = false;
     btns.forEach(b => { b.disabled = false; b.classList.remove('is-drawing'); });
-    showToast(`당첨! ${USER_ROWS[finalIndex].team} ${USER_ROWS[finalIndex].seat} 참여자가 추첨되었습니다.`);
+    showToast(`당첨! ${EVENT_ROWS[finalIndex].team} ${EVENT_ROWS[finalIndex].seat} 참여자가 추첨되었습니다.`);
   }, 70);
 }
 
@@ -2770,11 +2839,8 @@ function setupLatestWinner() {
   loadTodayDrawCount();
   setupRecentWinners();
   setupWinnerModal();
-  const btn = document.getElementById('btnDrawWinner');
-  if (btn) btn.addEventListener('click', drawRandomWinner);
-
-  const btnFull = document.getElementById('btnDrawWinnerFull');
-  if (btnFull) btnFull.addEventListener('click', drawRandomWinner);
+  renderDrawButtons();
+  participantViewRenderers.push(renderDrawButtons);
 
   const expandBtn = document.getElementById('btnExpandLive');
   if (expandBtn) expandBtn.addEventListener('click', openEventFullscreen);
@@ -2839,6 +2905,9 @@ function setupUsersManagementInteractions() {
 
   setupUsersPeriodStats();
   setupLatestWinner();
+  // 기간별 누적 참여자 수: 실제 기록으로 계산, 오늘 기록이 바뀌면 다시 계산
+  loadPeriodRecords();
+  participantViewRenderers.push(loadPeriodRecords);
 
   // 오늘 분리배출 기록으로 실시간 참여자 목록을 채우고 5초마다 갱신
   loadTodayParticipants();
@@ -3270,7 +3339,7 @@ function dmIsCorrect(rec) { return dmStatus(rec) === 'ok'; }
 async function dmLoadRecords() {
   try {
     // AI 상태 확인용이라 분리배출 완료 전(대기) 인식 기록도 함께 불러옴
-    const response = await fetch('/api/recognition-logs?limit=500&include_pending=1', { cache: 'no-store' });
+    const response = await fetch('/admin/api/recognition-logs?limit=500&include_pending=1', { cache: 'no-store' });
     if (!response.ok) throw new Error('AI 인식 기록 조회 실패');
     const logs = await response.json();
     // 대시보드 시연용 임의 기록(is_demo)은 AI 결과가 아니므로 제외
@@ -3515,7 +3584,7 @@ async function dmSaveEdit() {
   const saveBtn = document.getElementById('dmEditSave');
   if (saveBtn) saveBtn.disabled = true;
   try {
-    const response = await fetch(`/api/recognition-logs/${rec.id}/actual`, {
+    const response = await fetch(`/admin/api/recognition-logs/${rec.id}/actual`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ actual: DM_KEY_BY_LABEL[dmSelectedAnswer] })

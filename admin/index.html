@@ -1425,13 +1425,7 @@
                 </svg>
                 <h3>최신 당첨자 추첨 결과</h3>
                 <div class="winner-header-actions">
-                  <button type="button" class="btn-draw-winner" id="btnDrawWinner">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                    <polyline points="23 4 23 10 17 10"/>
-                    <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/>
-                  </svg>
-                  <span>당첨자 추첨</span>
-                </button>
+                  <div class="draw-team-group" data-draw-group="card"></div>
                   <button type="button" class="btn-expand-live" id="btnExpandLive">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
                       <polyline points="15 3 21 3 21 9"/>
@@ -1451,7 +1445,7 @@
                     <span class="live-pill"><span class="live-dot"></span>LIVE</span>
                     <h4>실시간 참여자 목록</h4>
                   </div>
-                  <span class="table-count-label">총 <strong id="eventLiveTotal">237</strong>명</span>
+                  <span class="table-count-label">총 <strong id="eventLiveTotal">237</strong>건</span>
                 </div>
                 <div class="event-live-list-scroll" id="eventLiveScroll">
                   <table class="event-live-table">
@@ -1460,7 +1454,6 @@
                         <th>좌석 위치</th>
                         <th>소속 구단</th>
                         <th>분리수거 횟수</th>
-                        <th>당첨 확률</th>
                       </tr>
                     </thead>
                     <tbody id="eventLiveRows"></tbody>
@@ -1710,16 +1703,10 @@
         <div class="event-fullscreen-title">
           <span class="live-pill"><span class="live-dot"></span>LIVE</span>
           <h2 id="eventFullTitle">실시간 참여자 목록</h2>
-          <span class="table-count-label">총 <strong id="eventFullTotal">237</strong>명</span>
+          <span class="table-count-label">총 <strong id="eventFullTotal">237</strong>건</span>
         </div>
         <div class="event-fullscreen-actions">
-          <button type="button" class="btn-draw-winner" id="btnDrawWinnerFull">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-              <polyline points="23 4 23 10 17 10"/>
-              <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/>
-            </svg>
-            <span>당첨자 추첨</span>
-          </button>
+          <div class="draw-team-group" data-draw-group="full"></div>
           <button type="button" class="event-fullscreen-close" id="eventFullClose" aria-label="닫기">&times;</button>
         </div>
       </div>
@@ -1730,7 +1717,6 @@
               <th>좌석 위치</th>
               <th>소속 구단</th>
               <th>분리수거 횟수</th>
-              <th>당첨 확률</th>
             </tr>
           </thead>
           <tbody id="eventFullRows"></tbody>

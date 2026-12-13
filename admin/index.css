@@ -6637,3 +6637,199 @@ img.team-logo-img {
 .cal-day.other-month.active {
   opacity: 1;
 }
+
+/* ==========================================================================
+   휴대폰 화면 (폭 768px 이하에서만 적용 — PC·노트북 화면은 바뀌지 않음)
+   1) 왼쪽 메뉴 → 위쪽 가로 메뉴(옆으로 밀어서 이동)
+   2) 대시보드: 제목·필터·카드·그래프를 휴대폰 폭에 맞게 정리
+   ========================================================================== */
+@media (max-width: 768px) {
+  /* --- 메뉴: 상단 고정 가로 바 --- */
+  .app-layout { flex-direction: column; }
+  .sidebar {
+    position: sticky;
+    top: 0;
+    width: 100%;
+    min-width: 100%;
+    padding: 10px 0 8px;
+    border-right: none;
+    border-bottom: 1px solid var(--border-light);
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06);
+    z-index: 50;
+  }
+  .sidebar-bottom { display: none; }
+  .logo-container { margin: 0 0 8px; padding: 0 16px; align-items: center; }
+  .sidebar-nav { margin-top: 0; }
+  .nav-list {
+    flex-direction: row;
+    flex-wrap: nowrap;
+    gap: 6px;
+    overflow-x: auto;
+    padding: 0 16px 2px;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+  .nav-list::-webkit-scrollbar { display: none; }
+  .nav-item-group,
+  .nav-sub-list { display: contents; }
+  .nav-item, .nav-sub-item { flex: 0 0 auto; }
+  .nav-link,
+  .nav-sub-link {
+    padding: 7px 12px;
+    gap: 6px;
+    font-size: 13px;
+    white-space: nowrap;
+    border-radius: 999px;
+  }
+  .nav-icon, .nav-sub-icon { width: 15px; height: 15px; }
+
+  /* --- 본문 여백 --- */
+  .main-content { padding: 16px 14px 32px; }
+
+  /* --- 대시보드 제목 --- */
+  .top-header { flex-direction: column; gap: 4px; margin-bottom: 12px; }
+  .page-title-row { flex-wrap: wrap; row-gap: 2px; }
+  .page-title { font-size: 19px; white-space: nowrap; }
+  .last-update-wrap { font-size: 11px; }
+  .page-subtitle { font-size: 12px; }
+
+  /* --- 날짜·경기·엑셀 --- */
+  .filters-actions-bar { flex-direction: column; align-items: stretch; gap: 8px; }
+  .filters-left { flex-wrap: wrap; gap: 8px; }
+  .match-vs-card { order: -1; width: 100%; justify-content: center; }
+  .actions-right { display: flex; }
+  .btn-excel-download { width: 100%; justify-content: center; }
+
+  /* --- 숫자 카드 4개: 2칸 × 2줄 --- */
+  .stat-cards-grid { grid-template-columns: repeat(2, 1fr); gap: 10px; }
+  .stat-card, .team-card, .metric-card {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 12px 14px;
+  }
+  .card-emblem-wrap, .emblem-circle, .hanwha-emblem, .lotte-emblem,
+  .green-emblem, .leaf-emblem { width: 34px; height: 34px; }
+  .emblem-icon-svg { width: 20px; height: 20px; }
+  .card-header-label { font-size: 12px; }
+  .metric-num { font-size: 22px; }
+  .card-comparison { font-size: 10.5px; }
+
+  /* --- 그래프·항목별 현황·최근 기록 --- */
+  .charts-section-grid { grid-template-columns: 1fr; gap: 12px; }
+  .card-header { flex-wrap: wrap; gap: 6px; }
+  .card-title { white-space: nowrap; }
+  .chart-legend-custom { gap: 10px; }
+  .legend-label { white-space: nowrap; }
+  .chart-canvas-wrapper { height: 220px; }
+  .recent-records-card { padding: 14px 12px 10px; }
+  .records-table { table-layout: auto; min-width: 0; font-size: 12.5px; }
+  .records-table th, .records-table td { white-space: nowrap; padding-left: 8px; padding-right: 8px; }
+
+  /* --- 로고 작게 --- */
+  .logo-container { margin-bottom: 6px; gap: 8px; }
+  .logo-icon-wrap, .brand-logo-img { width: 34px; height: 34px; }
+  .logo-title { font-size: 15px; }
+
+  /* --- 공통: 카드 제목줄·표 --- */
+  .card-title-header, .table-card-top-bar, .recent-winners-card-header,
+  .stadium-detail-header { flex-wrap: wrap; gap: 8px; }
+  .content-view th { white-space: nowrap; }
+  .content-view td span[class*="badge"], .content-view td span[class*="status"],
+  .content-view td span[class*="pill"], .content-view td span[class*="chip"] { white-space: nowrap; }
+  .users-table-container-card { padding: 16px 14px; }
+  .users-header-row { gap: 10px; }
+
+  /* --- 데이터 관리: 최근 업데이트 칸 --- */
+  .dm-update-wrap { max-width: 100%; gap: 8px; }
+  .dm-update-pill { min-width: 0; font-size: 12.5px; padding-left: 12px; padding-right: 12px; }
+
+  /* --- 팀별 통계 --- */
+  .team-stats-header { flex-direction: column; align-items: flex-start; gap: 10px; }
+  .ranking-card .ranking-table th { font-size: 12px; padding: 10px 6px; }
+  .ranking-card { padding: 16px 12px 12px; }
+  .ranking-card .ranking-table td { font-size: 12.5px; padding: 10px 5px; }
+  .ranking-card .table-team-cell { gap: 6px; }
+  .ranking-card .table-team-cell img { width: 24px; height: 24px; }
+
+  /* --- 쓰레기통 관리: 구장별 표는 옆으로 밀어서 보기 --- */
+  .stadium-detail-table-card { overflow-x: auto; }
+  .stadium-detail-table thead th, .stadium-detail-table tbody td {
+    white-space: nowrap; font-size: 12.5px; padding-left: 8px; padding-right: 8px;
+  }
+
+  /* --- 사용자 관리: 기간 박스 한 줄씩 --- */
+  .users-period-card { grid-template-columns: 1fr; gap: 16px; padding: 16px 14px; }
+  .period-range-picker .period-mini-cal { width: 100%; }
+  .period-preset-group { flex-wrap: wrap; }
+  .period-stats-col { padding-left: 0; }
+  .users-kpi-cards-grid,
+  #subview-events .users-kpi-cards-grid { grid-template-columns: 1fr; gap: 10px; }
+
+  /* --- 데이터 관리·쓰레기통 관리: 숫자 카드 4개를 2칸 × 2줄로 --- */
+  #view-data-mgmt .users-kpi-cards-grid,
+  #view-trash-bins .users-kpi-cards-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #view-data-mgmt .users-kpi-card-box,
+  #view-trash-bins .users-kpi-card-box {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 12px 14px;
+    min-width: 0;
+  }
+  #view-data-mgmt .dm-kpi-icon,
+  #view-trash-bins .kpi-icon-cell { width: 34px; height: 34px; }
+  #view-data-mgmt .dm-kpi-icon svg { width: 18px; height: 18px; }
+  #view-trash-bins .kpi-icon-cell svg { width: 26px; height: 26px; }
+  #view-data-mgmt .kpi-title-label,
+  #view-trash-bins .kpi-title-label { font-size: 12px; }
+  #view-data-mgmt .kpi-metric-number,
+  #view-trash-bins .kpi-metric-number { font-size: 22px; }
+  #view-data-mgmt .kpi-info-cell,
+  #view-trash-bins .kpi-info-cell { min-width: 0; }
+
+  /* --- 데이터 관리: AI 인식 기록 글자가 세로로 깨지지 않게 --- */
+  .dm-table { table-layout: auto; }
+  .dm-table thead th, .dm-table tbody td { white-space: nowrap; }
+
+  /* --- 이벤트 관리: 크게 보기 화면 --- */
+  .event-fullscreen-panel { padding: 14px 12px 16px; gap: 12px; }
+  .event-fullscreen-header { flex-wrap: wrap; gap: 10px; }
+  .event-fullscreen-title { flex-wrap: wrap; gap: 8px; }
+  .event-fullscreen-title h2 { font-size: 18px; white-space: nowrap; }
+  .event-fullscreen-actions { gap: 8px; margin-left: auto; }
+  .btn-draw-winner.btn-draw-winner-lg { padding: 9px 16px; font-size: 13.5px; white-space: nowrap; }
+  .event-fullscreen-close { width: 36px; height: 36px; font-size: 22px; flex: 0 0 auto; }
+  .event-fullscreen-scroll { overflow: auto; -webkit-overflow-scrolling: touch; }
+  .event-live-table-full thead th { padding: 10px 8px; font-size: 12.5px; white-space: nowrap; }
+  .event-live-table-full tbody td { padding: 10px 8px; font-size: 13px; white-space: nowrap; }
+
+  /* --- 이벤트 관리 --- */
+  .event-main-content-grid { grid-template-columns: minmax(0, 1fr); }
+  .event-main-content-grid > * { min-width: 0; }
+  .winner-showcase-card { padding: 16px 14px; }
+  .card-title-header .btn-draw-winner,
+  .card-title-header .winner-header-actions .btn-draw-winner { white-space: nowrap; }
+  .winner-header-actions { flex-wrap: wrap; gap: 6px; }
+  .winner-header-actions button, .btn-expand-live, .btn-excel-pill { white-space: nowrap; }
+  .event-live-table th, .event-live-table td { padding-left: 6px; padding-right: 6px; }
+}
+
+/* 이벤트 관리: 팀별 당첨자 추첨 버튼 */
+.draw-team-group { display: inline-flex; gap: 8px; flex-wrap: wrap; }
+.draw-team-group .btn-draw-winner {
+  margin-left: 0; display: inline-flex; align-items: center; gap: 6px;
+  background: var(--primary-green); color: #ffffff; border: none; border-radius: var(--radius-pill);
+  padding: 8px 14px; font-size: 13px; font-weight: 700; cursor: pointer; font-family: inherit;
+  box-shadow: 0 2px 4px rgba(5, 150, 105, 0.2); transition: background-color 0.15s ease, filter 0.15s ease;
+}
+.draw-team-group .btn-draw-winner svg { width: 15px; height: 15px; }
+.draw-team-group .btn-draw-winner.btn-draw-all:hover:not(:disabled) { background: var(--primary-green-dark); }
+.draw-team-group .btn-draw-winner.btn-draw-team { background: var(--team-color, var(--primary-green)); box-shadow: 0 2px 4px rgba(15, 23, 42, 0.18); }
+.draw-team-group .btn-draw-winner.btn-draw-team:hover:not(:disabled) { filter: brightness(0.92); background: var(--team-color, var(--primary-green)); }
+.draw-team-group .btn-draw-winner.is-empty { background: #94a3b8 !important; }
+/* 카드 제목줄: 제목은 한 줄로, 버튼 묶음은 오른쪽 */
+.winner-showcase-card .card-title-header { flex-wrap: wrap; row-gap: 10px; }
+.winner-showcase-card .card-title-header h3 { white-space: nowrap; }
+.winner-header-actions { flex-wrap: wrap; justify-content: flex-end; }
+.draw-team-group .btn-draw-winner { white-space: nowrap; }
