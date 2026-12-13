@@ -1841,3 +1841,181 @@ html, body {
   background: radial-gradient(ellipse at center, rgba(10,42,107,0.35) 0%, rgba(10,42,107,0) 70%);
   z-index: 1;
 }
+
+
+/* 수동 분류 선택 화면 배경 (좌석번호 입력 화면과 동일) */
+#screen-manual .seat-bg {
+  background: linear-gradient(
+    180deg,
+    #d8ecf8 0%,
+    #e6f3fb 40%,
+    #ffffff 78%,
+    #c4e3c8 100%
+  );
+}
+
+/* ============================================================
+   [화면 4-1] 수동 분류 선택 (AI 인식 3번 모두 불분명할 때)
+   --mu: 1920×1080 기준 1px (화면 크기에 맞춰 같은 비율로 확대·축소)
+   ============================================================ */
+#screen-manual { --mu: min(calc(100vh / 1080), calc(100vw / 1920)); }
+/* 휴대폰(아이폰 등): 주소창을 뺀 실제 보이는 높이 기준으로 맞춤 */
+@supports (height: 100dvh) {
+  #screen-manual { --mu: min(calc(100dvh / 1080), calc(100vw / 1920)); }
+}
+
+.manual-wrapper {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+#screen-manual .seat-header { padding: 22px 36px 0; }
+
+.manual-content {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 4vw 5vh;
+}
+
+/* 흰 반투명 패널 */
+.manual-panel {
+  width: calc(1520 * var(--mu));
+  max-width: 92vw;
+  padding: calc(66 * var(--mu)) calc(70 * var(--mu)) calc(76 * var(--mu));
+  border-radius: calc(68 * var(--mu));
+  background: rgba(255,255,255,0.9);
+  box-shadow: 0 calc(18 * var(--mu)) calc(48 * var(--mu)) rgba(60,100,140,.14);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: calc(62 * var(--mu));
+}
+
+.manual-title {
+  font-size: calc(70 * var(--mu));
+  font-weight: 900;
+  line-height: 1.25;
+  letter-spacing: -0.035em;
+  color: #1c2b4a;
+  text-align: center;
+  white-space: nowrap;
+}
+
+/* 분리수거함 4개 */
+.manual-bins {
+  display: flex;
+  justify-content: center;
+  gap: calc(46 * var(--mu));
+}
+
+.manual-bin {
+  --bin-lid:  #d6f0d4;
+  --bin-body: #ddf3dc;
+  --bin-slot: #93c795;
+  --bin-ink:  #4a9a55;
+  width: calc(310 * var(--mu));
+  padding: 0;
+  border: 0;
+  background: none;
+  font-family: inherit;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  flex: 0 0 auto;
+  gap: calc(9 * var(--mu));
+  -webkit-tap-highlight-color: transparent;
+}
+
+.mb-plastic { --bin-lid: #d3e6fb; --bin-body: #dceafd; --bin-slot: #8bafe0; --bin-ink: #4a7fc8; }
+.mb-can     { --bin-lid: #ead6f8; --bin-body: #f0defb; --bin-slot: #b291d8; --bin-ink: #8a5cc0; }
+.mb-paper   { --bin-lid: #fde5b2; --bin-body: #fdebc8; --bin-slot: #dcb173; --bin-ink: #b8852f; }
+
+/* 뚜껑 */
+.manual-lid {
+  display: grid;
+  width: 100%;
+  box-sizing: border-box;
+  height: calc(104 * var(--mu));
+  border-radius: calc(52 * var(--mu));
+  background: var(--bin-lid);
+  display: grid;
+  place-items: center;
+  transition: transform .2s ease;
+}
+
+.manual-slot {
+  width: calc(150 * var(--mu));
+  height: calc(28 * var(--mu));
+  border-radius: calc(14 * var(--mu));
+  background: var(--bin-slot);
+}
+
+/* 몸통 */
+.manual-body {
+  width: 100%;
+  box-sizing: border-box;
+  height: calc(440 * var(--mu));
+  border-radius: calc(52 * var(--mu));
+  background: var(--bin-body);
+  color: var(--bin-ink);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding-top: calc(98 * var(--mu));
+  gap: calc(36 * var(--mu));
+  transition: box-shadow .2s ease;
+}
+
+.manual-body svg {
+  width: calc(120 * var(--mu));
+  height: calc(120 * var(--mu));
+}
+
+.manual-label {
+  font-size: calc(54 * var(--mu));
+  font-weight: 900;
+  letter-spacing: -0.03em;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+/* 누를 때 반응: 뚜껑이 살짝 열리고 통이 눌림 */
+.manual-bin { transition: transform .15s ease; }
+.manual-bin:hover .manual-lid,
+.manual-bin:focus-visible .manual-lid { transform: translateY(calc(-12 * var(--mu))) rotate(-4deg); }
+.manual-bin:hover .manual-body,
+.manual-bin:focus-visible .manual-body { box-shadow: 0 calc(12 * var(--mu)) calc(26 * var(--mu)) rgba(60,90,120,.14); }
+.manual-bin:active { transform: scale(.97); }
+.manual-bin:focus-visible { outline: none; }
+.manual-bin.picked .manual-body { box-shadow: 0 0 0 calc(6 * var(--mu)) var(--bin-ink); }
+
+/* ============================================================
+   휴대폰 세로 화면 안내 (html.is-phone 은 index.html 스크립트가 붙임)
+   ============================================================ */
+#rotate-notice { display: none; }
+@media (orientation: portrait) {
+  html.is-phone #rotate-notice {
+    display: flex;
+    position: fixed;
+    inset: 0;
+    z-index: 9999;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4vw;
+    background: linear-gradient(180deg, #d6e9f7 0%, #f3f8fb 60%, #c6e2c3 100%);
+    color: #1f2a37;
+    text-align: center;
+  }
+  html.is-phone .rotate-icon { font-size: 22vw; }
+  html.is-phone .rotate-text { font-size: 6.5vw; font-weight: 700; }
+  html.is-phone .rotate-text b { color: #2d9d48; }
+}
